@@ -6,7 +6,7 @@
 
 到 [Releases](https://github.com/canarypez/SJTU-LB/releases/latest) 下载对应平台的安装包：
 
-- Windows x64：`交大座位预约助手-Windows-x64.zip`
+- Windows x64：`SeatPlanner-Windows-x64.zip`
 - macOS Apple Silicon：`SeatPlanner-macOS-arm64.zip`
 - macOS Intel：`SeatPlanner-macOS-x86_64.zip`
 - Linux amd64：`SeatPlanner-Linux-amd64.deb`
