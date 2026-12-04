@@ -3,27 +3,6 @@ import sqlite3
 from datetime import datetime, timedelta, timezone
 
 BEIJING = timezone(timedelta(hours=8))
-START = "10:00"
-# Indexed by the reservation date's weekday, starting with Monday.
-WEEKDAY_START = ("12:00", "15:50", START, "12:00", None, START, START)
-END = "22:30"
-# West numbers are scoped to the west room, independent of its displayed prefix.
-PRIORITY = (
-    [("中区M", "071")]
-    + [("中区M", f"{n:03}") for n in range(9, 76) if n != 71]
-    + [("西区", f"{n:03}") for n in range(1, 34)]
-)
-
-
-def first_available(available):
-    return next((seat for seat in PRIORITY if seat in available), None)
-
-
-def booking_date(now):
-    local = now.astimezone(BEIJING)
-    return local.date() + timedelta(days=int((local.hour, local.minute) >= (21, 55)))
-
-
 class Attempts:
     """Serialize workers and retain uncertain submissions for order reconciliation."""
 

@@ -4,9 +4,11 @@ from datetime import date,datetime,timedelta
 from threading import Event,Thread
 from queue import Queue,Empty
 import json
+import re
 import sqlite3
+import calendar_rules
+import sys
 import gui_booking as booking
-from seat_policy import WEEKDAY_START
 
 SAVE=booking.r.DATA/'gui_seats.json'
 
@@ -21,7 +23,7 @@ class Window:
         self.events=Queue()
         self.worker=None
         self.stop=Event()
-        self.plan=[] if booking.r.PUBLIC else list(booking.DEFAULT)
+        self.plan=[]
         if SAVE.exists():
             try:
                 saved=json.loads(SAVE.read_text(encoding='utf8'))
@@ -31,8 +33,8 @@ class Window:
         self.start=tk.StringVar()
         self.end=tk.StringVar(value='22:30')
         self.mode=tk.StringVar(value=booking.MODES[1])
-        self.room=tk.StringVar(value='C200 中区')
-        self.seat=tk.StringVar(value='071')
+        self.room=tk.StringVar(value=next(iter(sorted(booking.ROOMS))))
+        self.seat=tk.StringVar(value=self.numbers(self.room.get())[0])
         dates=ttk.Frame(panel);dates.pack(fill='x')
         def combo(parent,var,values,width):
             box=ttk.Combobox(parent,textvariable=var,values=values,state='readonly',width=width)
@@ -70,13 +72,23 @@ class Window:
         self.region.bind('<<ComboboxSelected>>',lambda _:self.new_room())
         for title,cmd in [('设为首选',lambda:self.add(True)),('添加备选',lambda:self.add(False)),('添加整个区域',lambda:self.add(False,True))]:
             ttk.Button(controls,text=title,command=cmd).pack(side='left',padx=2)
+        shortcuts=ttk.Frame(panel)
+        shortcuts.pack(fill='x',pady=(6,0))
+        ttk.Button(shortcuts,text='首选此座＋同区兜底',command=self.seat_and_room).pack(side='left')
+        ttk.Label(shortcuts,text='批量座号').pack(side='left',padx=(16,4))
+        self.batch=tk.StringVar()
+        entry=ttk.Entry(shortcuts,textvariable=self.batch,width=22)
+        entry.pack(side='left')
+        entry.bind('<Return>',lambda _:self.add_batch())
+        ttk.Button(shortcuts,text='加入备选',command=self.add_batch).pack(side='left',padx=4)
+        ttk.Label(shortcuts,text='例：5，12-16，8').pack(side='left')
         body=ttk.Frame(panel);body.pack(fill='both',expand=True,pady=8)
         self.list=tk.Listbox(body,exportselection=False,font=('Microsoft YaHei UI',10))
         self.list.pack(side='left',fill='both',expand=True)
         bar=ttk.Scrollbar(body,command=self.list.yview);bar.pack(side='left',fill='y')
         self.list.config(yscrollcommand=bar.set)
         side=ttk.Frame(body);side.pack(side='right',fill='y',padx=8)
-        for label,cmd in [('上移',lambda:self.move(-1)),('下移',lambda:self.move(1)),('移除',self.remove),('清空列表',lambda:self.replace([]))]+([] if booking.r.PUBLIC else [('恢复常用顺序',lambda:self.replace(booking.DEFAULT))]):
+        for label,cmd in [('上移',lambda:self.move(-1)),('下移',lambda:self.move(1)),('移除',self.remove),('清空列表',lambda:self.replace([]))]:
             ttk.Button(side,text=label,command=cmd).pack(pady=3)
         self.refresh()
         active=self.presets.execute('SELECT name FROM preference WHERE id=1').fetchone()
@@ -85,6 +97,7 @@ class Window:
             self.load_preset()
         row=ttk.Frame(panel);row.pack(fill='x')
         self.go=ttk.Button(row,text='启动预约任务',command=self.launch);self.go.pack(side='left')
+        ttk.Button(row,text='自动预约规则',command=lambda:calendar_rules.editor(self,booking)).pack(side='right',padx=4)
         ttk.Button(row,text='jAccount 自动填充',command=self.account_settings).pack(side='right')
         ttk.Button(row,text='停止任务',command=self.stop.set).pack(side='left',padx=8)
         ttk.Label(panel,text='盯座每两分钟检查一次。当天已过开始时间时，按当前时间顺延。').pack(anchor='w',pady=6)
@@ -151,10 +164,7 @@ class Window:
         today=booking.r.now_bj().date()
         self.datebox['values']=[str(today),str(today+timedelta(days=1))]
     def default_time(self):
-        d=date.fromisoformat(self.day.get())
-        if booking.r.PUBLIC:
-            if not self.start.get():self.start.set('10:00')
-        else:self.start.set(WEEKDAY_START[d.weekday()] or '10:00')
+        if not self.start.get():self.start.set('10:00')
     def new_room(self):
         self.pick['values']=self.numbers(self.room.get())
         self.pick.current(0)
@@ -172,6 +182,35 @@ class Window:
         item=(self.room.get(),'*' if whole else self.seat.get())
         plan=[s for s in self.plan if s!=item]
         self.replace([item]+plan if first else plan+[item])
+    def seat_and_room(self):
+        room=self.room.get()
+        first=[(room,self.seat.get()),(room,'*')]
+        self.replace(first+[item for item in self.plan if item not in first])
+        self.list.selection_set(0)
+        self.list.see(0)
+    def add_batch(self):
+        room=self.room.get()
+        tokens=re.split(r'[，,、；;\s]+',self.batch.get().strip())
+        by_number={int(re.search(r'\d+$',seat).group()):seat for seat in self.numbers(room)}
+        chosen=[]
+        for token in tokens:
+            match=re.fullmatch(r'(\d{1,4})(?:[-–—~～至](\d{1,4}))?',token)
+            if not match:
+                messagebox.showerror('批量座号','请输入座号或连续范围，例如 5，12-16，8。')
+                return
+            low=int(match[1]);high=int(match[2] or match[1])
+            if low>high or low not in by_number or high not in by_number:
+                messagebox.showerror('批量座号',f'「{token}」不在当前区域的有效座号范围内。')
+                return
+            chosen.extend((room,by_number[n]) for n in sorted(by_number) if low<=n<=high)
+        additions=[item for item in dict.fromkeys(chosen) if item not in self.plan]
+        wildcard=(room,'*')
+        pos=self.plan.index(wildcard) if wildcard in self.plan else len(self.plan)
+        self.replace(self.plan[:pos]+additions+self.plan[pos:])
+        self.batch.set('')
+        idx=self.plan.index(chosen[0])
+        self.list.selection_set(idx)
+        self.list.see(idx)
     def remove(self):
         for i in reversed(self.list.curselection()):self.plan.pop(i)
         self.replace(self.plan)
@@ -256,4 +295,7 @@ class Window:
 
 
 if __name__=='__main__':
-    root=tk.Tk();Window(root);root.mainloop()
+    if '--auto-release' in sys.argv:
+        calendar_rules.nightly(booking)
+    else:
+        root=tk.Tk();Window(root);root.mainloop()

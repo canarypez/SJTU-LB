@@ -1,24 +1,37 @@
 # SJTU-LB
 
-上海交通大学图书馆座位预约工具：自动登录 jAccount、在放号时间抢选指定座位，并核对预约结果。
+上海交通大学图书馆座位预约工具：自动登录 jAccount、在放号时间抢选指定座位，并核对预约结果。支持 Windows、macOS 与 Linux。
+
+## 下载
+
+到 [Releases](https://github.com/canarypez/SJTU-LB/releases/latest) 下载对应平台的安装包：
+
+- Windows x64：`交大座位预约助手-Windows-x64.zip`
+- macOS Apple Silicon：`SeatPlanner-macOS-arm64.zip`
+- macOS Intel：`SeatPlanner-macOS-x86_64.zip`
+- Linux amd64：`SeatPlanner-Linux-amd64.deb`
+
+各平台都需要安装 Google Chrome，并能访问交大校内网站。macOS 应用未经 Apple 公证，首次打开需在「系统设置 → 隐私与安全性」中允许。
 
 ## 功能
 
 - 图形界面选择日期、时段、场馆与座位偏好，按列表顺序尝试备选座位
+- 保存多套座位预设，随时切换
+- 自动预约规则：按星期或指定日期选用预设，前一天 21:55 启动，22:00 尝试预约
 - 三种模式：立即尝试一次、22:00 放号预约、持续盯座
-- 自动填充 jAccount 账号密码，并调用在线验证码识别服务完成登录
-- 账号密码使用 Windows DPAPI 加密保存在本机
+- 自动填充 jAccount 账号密码；验证码在学校页面手动完成
 - 提交后到「个人中心」核对订单；结果不确定时暂停重复提交
 
-## 运行环境
+## 凭据与数据
 
-- Windows 10/11
-- Python 3.13
-- Google Chrome
+- Windows：账号密码使用 DPAPI 加密，数据位于 `%LOCALAPPDATA%\SJTUSeatPlanner`
+- macOS：账号密码保存在系统钥匙串，数据位于 `~/Library/Application Support/SJTUSeatPlanner`
+- Linux：账号密码保存在系统钥匙串，数据位于 `$XDG_DATA_HOME/sjtu-seat-planner`（默认 `~/.local/share/sjtu-seat-planner`）
+
+## 从源码运行（Windows）
+
+- Windows 10/11、Python 3.13、Google Chrome
 - Python 依赖：`playwright`
-- 可访问校内网络（验证码识别服务位于 `geek.sjtu.edu.cn`）
-
-## 安装与启动
 
 ```powershell
 pip install -r requirements.txt
@@ -29,10 +42,11 @@ python outputs\seat_gui.pyw
 
 ## 目录结构
 
-- `outputs/`：程序源码
-- `work/`：运行时数据
+- `outputs/`：Windows 版程序源码
+- `work/`：运行时数据（不纳入版本控制）
+
+macOS 源码与构建包见 Release 附件，Linux 版源码随 deb 包分发。
 
 ## 说明
 
-- 验证码识别由 `https://geek.sjtu.edu.cn/captcha-solver/` 提供。识别结果会自动填入并提交；失败时刷新重试，连续三次仍未登录成功则停止自动提交，转由人工处理。
 - 本工具仅用于个人预约，请遵守图书馆的预约规则。

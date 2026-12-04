@@ -8,7 +8,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import reserve as r
-from seat_policy import Attempts, PRIORITY
+from seat_policy import Attempts
 
 ROOMS = {
     'C200 中区': ('LC2-M-', 83, '39'), 'C200 西区': ('LC2-W-', 61, '40'),
@@ -28,7 +28,6 @@ for entry in json.loads(Path(__file__).with_name('seat_catalog.json').read_text(
     SEAT_NUMBERS[room] = numbers
     LIBRARIES[room] = entry['library']
     ROOMS[room] = (prefix, len(numbers), key)
-DEFAULT = [('C200 中区' if region=='中区M' else 'C200 西区', n) for region,n in PRIORITY]
 MODES = ('立即尝试一次', '22:00 放号预约', '持续盯座')
 
 
