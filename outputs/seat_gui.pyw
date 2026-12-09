@@ -9,6 +9,7 @@ import sqlite3
 import calendar_rules
 import sys
 import gui_booking as booking
+from seat_policy import WEEKDAY_START
 
 SAVE=booking.r.DATA/'gui_seats.json'
 
@@ -164,7 +165,10 @@ class Window:
         today=booking.r.now_bj().date()
         self.datebox['values']=[str(today),str(today+timedelta(days=1))]
     def default_time(self):
-        if not self.start.get():self.start.set('10:00')
+        d=date.fromisoformat(self.day.get())
+        if booking.r.PUBLIC:
+            if not self.start.get():self.start.set('10:00')
+        else:self.start.set(WEEKDAY_START[d.weekday()] or '10:00')
     def new_room(self):
         self.pick['values']=self.numbers(self.room.get())
         self.pick.current(0)
